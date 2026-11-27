@@ -1,0 +1,39 @@
+name: ANS D-TISS
+
+on:
+  workflow_dispatch:
+    inputs:
+      anos:
+        description: "Anos a baixar (lista JSON)"
+        default: "[2017, 2018, 2019, 2020, 2021, 2022, 2023, 2025]"
+
+jobs:
+  ans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        ano: ${{ fromJSON(github.event.inputs.anos) }}
+        ufs: ["SP", "RJ MG", "PR RS", "resto"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco (os CSV de SP passam de 10 GB)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install duckdb pandas pyarrow requests
+      - name: Coletar
+        run: python -u ans_nuvem.py --ano ${{ matrix.ano }} --ufs "${{ matrix.ufs }}"
+      - name: Nome do pacote
+        id: nome
+        run: echo "n=ans_${{ matrix.ano }}_$(echo '${{ matrix.ufs }}' | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.nome.outputs.n }}
+          path: saida/*.parquet
+          if-no-files-found: ignore
+          retention-days: 30
